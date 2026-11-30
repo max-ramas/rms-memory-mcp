@@ -477,6 +477,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The GUI is published by its own pipeline; an MCP-only release must still offer it.
+      - name: Carry the latest GUI installers onto this release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/carry-gui-assets.sh "${{ needs.plan.outputs.release_tag }}" "${{ github.repository }}"
+
       - name: Notify homebrew tap
         env:
           GH_TOKEN: ${{ secrets.TAP_DISPATCH_TOKEN }}
