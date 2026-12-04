@@ -4,8 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-04
+
 ### Security
 - `rms-memory dialogs`: archive files, the key file and config are written owner-only (0600/0700) and fsynced; the temporary SQLite snapshot is kept in a private directory; session paths are validated by path component; no more panics on a missing home directory.
+
+### Changed
+- Every release now carries the latest GUI installers and `latest.json` (a CI step copies them from the newest earlier release that has them), so the GUI download and the GUI updater always work.
+- Supply-chain audit fixes: updated `url`, `libsais-rs`, `pin-project-lite`; unfixable advisories are ignored with a review date.
 
 ## [1.5.1] - 2026-11-10
 
