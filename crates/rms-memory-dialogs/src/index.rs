@@ -214,7 +214,10 @@ pub fn search(
 /// One archived session as Markdown (front matter + one heading per turn).
 pub fn read_session(cp: &Path, rel: &str) -> Result<(String, Vec<Turn>), String> {
     let c = load_config(cp)?;
-    if rel.contains("..") || rel.starts_with('/') {
+    if !Path::new(rel)
+        .components()
+        .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
         return Err("bad session path".into());
     }
     let (tool, project, name) = split_rel(rel);

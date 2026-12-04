@@ -92,6 +92,12 @@ for a query, so no plaintext of your dialogs is written to disk.
 - Anything that unlocks the key (`read`, `session`, `search`, `index`, `restore`, `verify`, `collect --index` when sessions changed) pays about 550 MB and 1.3 s once per process: that is scrypt, a memory-hard key derivation by design, freed right after unlocking. Index update and search add up to about 300 MB while the index is in memory.
 - No leak: 12 consecutive `--watch --index` passes returned to 9-26 MB between passes with no upward trend; open files stayed at 18.
 
+## File permissions and the passphrase variable
+
+Archive files and directories, the key file and the config are created owner-only (0600 / 0700) on unix; the temporary SQLite snapshot lives in a private 0700 directory and is removed right after use.
+
+`RMS_DIALOGS_PASSPHRASE` is visible in the environment of the process that holds it (and to the same user via `ps eww`/`/proc`). Set it only for the MCP server entry that needs it, never in a shell profile.
+
 ## Limits
 
 Many small segments for a session edited every minute until compaction; names are visible in

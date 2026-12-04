@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+- `rms-memory dialogs`: archive files, the key file and config are written owner-only (0600/0700) and fsynced; the temporary SQLite snapshot is kept in a private directory; session paths are validated by path component; no more panics on a missing home directory.
+
 ## [1.5.1] - 2026-11-10
 
 ### Added
