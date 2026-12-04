@@ -59,7 +59,34 @@ const MAX_SEGS: u32 = 48;
 const KEEP_GENS: u32 = 5;
 
 fn home() -> PathBuf {
-    dirs::home_dir().expect("no home directory")
+    // No home directory: point at a path that does not exist, so collection finds nothing.
+    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/nonexistent-home"))
+}
+
+/// Create a directory tree readable only by the owner (0700 on unix).
+pub(crate) fn private_dirs(d: &Path) -> std::io::Result<()> {
+    let mut b = fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        b.mode(0o700);
+    }
+    b.create(d)
+}
+
+/// Write a file readable only by the owner (0600 on unix) and flush it to disk.
+pub(crate) fn private_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let mut f = o.open(path)?;
+    f.write_all(data)?;
+    f.sync_all()
 }
 
 /// Default config location, next to the rest of RMS Memory's state.
@@ -77,7 +104,13 @@ pub fn save_config(p: &Path, c: &Config) -> Result<(), String> {
     if let Some(d) = p.parent() {
         fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    fs::write(p, toml::to_string_pretty(c).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    private_write(
+        p,
+        toml::to_string_pretty(c)
+            .map_err(|e| e.to_string())?
+            .as_bytes(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 type Discover = fn(&mut Vec<Found>);
@@ -291,11 +324,15 @@ fn discover_antigravity(out: &mut Vec<Found>) {
 
 /// Consistent copy of a live SQLite database (WAL included) via VACUUM INTO.
 fn snapshot_sqlite(src: &Path) -> Result<Vec<u8>, String> {
-    let tmp = std::env::temp_dir().join(format!(
-        "dc-snap-{}-{}.db",
+    // The VACUUM copy is plaintext conversation data: keep it in a 0700 directory
+    // that only this process can enter, and remove it afterwards.
+    let dir = std::env::temp_dir().join(format!(
+        "dc-snap-{}-{}",
         std::process::id(),
         UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos())
     ));
+    private_dirs(&dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join("snap.db");
     let res = (|| -> Result<Vec<u8>, String> {
         let conn =
             rusqlite::Connection::open_with_flags(src, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -306,7 +343,7 @@ fn snapshot_sqlite(src: &Path) -> Result<Vec<u8>, String> {
             .map_err(|e| e.to_string())?;
         fs::read(&tmp).map_err(|e| e.to_string())
     })();
-    let _ = fs::remove_file(&tmp);
+    let _ = fs::remove_dir_all(&dir);
     res
 }
 
@@ -647,10 +684,10 @@ pub(crate) fn encrypt_bytes(recipient: &str, data: &[u8]) -> Result<Vec<u8>, Str
 
 pub(crate) fn write_atomic(dest: &Path, data: &[u8]) -> Result<(), String> {
     if let Some(d) = dest.parent() {
-        fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        private_dirs(d).map_err(|e| e.to_string())?;
     }
     let tmp = dest.with_extension("part");
-    fs::write(&tmp, data).map_err(|e| e.to_string())?;
+    private_write(&tmp, data).map_err(|e| e.to_string())?;
     fs::rename(&tmp, dest).map_err(|e| e.to_string())
 }
 
@@ -907,7 +944,9 @@ impl Reader {
             r.read_to_string(&mut secret).map_err(|e| e.to_string())?;
             self.id = Some(secret.trim().parse().map_err(|e: &str| e.to_string())?);
         }
-        Ok(self.id.as_ref().expect("identity set above"))
+        self.id
+            .as_ref()
+            .ok_or_else(|| "identity not loaded".to_string())
     }
 
     pub(crate) fn segment(&mut self, c: &Config, path: &Path) -> Result<Vec<u8>, String> {
@@ -1146,7 +1185,7 @@ pub fn init(cp: &Path, out: Option<PathBuf>, encrypt: bool) -> Result<(), String
         out: out.unwrap_or_else(|| home().join("dialogs-archive")),
         recipient: None,
     };
-    fs::create_dir_all(&c.out).map_err(|e| e.to_string())?;
+    private_dirs(&c.out).map_err(|e| e.to_string())?;
     if encrypt {
         init_encryption(&mut c)?;
     }
@@ -1228,4 +1267,22 @@ pub fn restore_cmd(cp: &Path, to: Option<&Path>, native: bool) -> Result<(), Str
 
 pub fn verify_cmd(cp: &Path, deep: bool) -> Result<(), String> {
     verify(&load_config(cp)?, deep)
+}
+
+#[cfg(all(test, unix))]
+mod perm_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn write_atomic_is_owner_only() {
+        let d = std::env::temp_dir().join(format!("dc-perm-{}", std::process::id()));
+        let f = d.join("sub/x.bin");
+        write_atomic(&f, b"secret").unwrap();
+        let fm = fs::metadata(&f).unwrap().permissions().mode() & 0o777;
+        let dm = fs::metadata(d.join("sub")).unwrap().permissions().mode() & 0o777;
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(fm, 0o600);
+        assert_eq!(dm, 0o700);
+    }
 }
