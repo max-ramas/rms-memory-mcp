@@ -59,6 +59,20 @@ pub fn index_dirs(root: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Space the file takes on disk. Hundreds of thousands of tiny manifests occupy far more
+/// than their lengths add up to.
+fn disk_bytes(meta: &std::fs::Metadata) -> u64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta.blocks() * 512
+    }
+    #[cfg(not(unix))]
+    {
+        meta.len()
+    }
+}
+
 fn measure(path: &Path, history: bool, cutoff: SystemTime, usage: &mut Usage) {
     let Ok(entries) = std::fs::read_dir(path) else {
         return;
@@ -78,9 +92,9 @@ fn measure(path: &Path, history: bool, cutoff: SystemTime, usage: &mut Usage) {
             measure(&child, is_history, cutoff, usage);
             continue;
         }
-        usage.total_bytes += meta.len();
+        usage.total_bytes += disk_bytes(&meta);
         if history {
-            usage.history_bytes += meta.len();
+            usage.history_bytes += disk_bytes(&meta);
         }
         if child.extension().is_some_and(|x| x == "manifest")
             && path.file_name().is_some_and(|d| d == "_versions")
