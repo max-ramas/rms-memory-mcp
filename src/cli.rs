@@ -39,6 +39,8 @@ pub enum Commands {
     Uninstall(crate::commands::simple::UninstallArgs),
     /// Garbage collection: delete orphaned indices
     Gc(crate::commands::gc::GcArgs),
+    /// Remove old index versions and merge fragments to free disk space (dry-run by default)
+    Compact(crate::commands::compact::CompactArgs),
     /// Archive old superseded vault notes under artifacts/pruned/ (dry-run by default)
     Prune(crate::commands::prune::PruneArgs),
     /// Derived code_path file→commit history cache (see rms_file_history)
@@ -96,6 +98,7 @@ impl Cli {
             Commands::Install(args) => args.run(scope).await,
             Commands::Uninstall(args) => args.run(scope).await,
             Commands::Gc(args) => args.run(scope).await,
+            Commands::Compact(args) => args.run(scope).await,
             Commands::Prune(args) => args.run(scope).await,
             Commands::FileHistory(args) => args.run(scope).await,
             Commands::Hook(args) => args.run(),
@@ -135,6 +138,7 @@ fn maybe_print_help_status_banner() {
         "install",
         "uninstall",
         "gc",
+        "compact",
         "prune",
         "file-history",
         "hook",

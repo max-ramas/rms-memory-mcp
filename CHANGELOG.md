@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Index compaction.** LanceDB never removed old table versions, so the indexes of watched projects grew by gigabytes. After indexing, each index is now compacted at most once a day: fragments are merged and versions older than an hour are removed. Current rows are untouched. `rms-memory compact` shows the sizes (dry run) and `rms-memory compact --apply` compacts everything at once. `RMS_MEMORY_NO_COMPACT=1` switches the automatic pass off.
+- **Retention for `rms-memory dialogs`.** Archived sessions with no activity for 30 days are removed from the archive and the search index on the 1st of each month (or the first collector run after it). On by default; the first run only starts the clock. `dialogs retention --on|--off --days N` changes it, `dialogs cleanup` is a dry run and `dialogs cleanup --apply` removes now. Notes, rules and the files the AI tools keep themselves are never touched.
+
 ## [1.5.2] - 2026-12-04
 
 ### Security

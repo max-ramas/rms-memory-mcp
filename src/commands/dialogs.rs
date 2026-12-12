@@ -51,6 +51,26 @@ pub enum DialogsCommands {
     Session { path: String },
     /// Show mode, sources and archive counts
     Status,
+    /// Show or change automatic cleanup of idle sessions
+    Retention {
+        /// Remove idle sessions on the 1st of each month
+        #[arg(long, conflicts_with = "off")]
+        on: bool,
+        /// Never remove anything automatically
+        #[arg(long)]
+        off: bool,
+        /// Days without activity after which a session is removed
+        #[arg(long)]
+        days: Option<u32>,
+    },
+    /// Remove idle sessions now (a dry run without --apply)
+    Cleanup {
+        #[arg(long)]
+        apply: bool,
+        /// Use this period instead of the configured one, for this run only
+        #[arg(long)]
+        days: Option<u32>,
+    },
     /// Print an archived session (asks for the passphrase when encrypted)
     Read {
         /// A segment file or the logical name inside the archive
@@ -101,6 +121,10 @@ impl DialogsArgs {
             } => Task::Search(query.clone(), tool.clone(), project.clone(), *limit),
             DialogsCommands::Session { path } => Task::Session(path.clone()),
             DialogsCommands::Status => Task::Status,
+            DialogsCommands::Retention { on, off, days } => {
+                Task::Retention((*on || *off).then_some(*on), *days)
+            }
+            DialogsCommands::Cleanup { apply, days } => Task::Cleanup(*days, *apply),
             DialogsCommands::Read { path, generation } => Task::Read(path.clone(), *generation),
             DialogsCommands::Restore { to, native } => Task::Restore(to.clone(), *native),
             DialogsCommands::Verify { deep } => Task::Verify(*deep),
@@ -121,6 +145,8 @@ enum Task {
     Search(String, Option<String>, Option<String>, usize),
     Session(String),
     Status,
+    Retention(Option<bool>, Option<u32>),
+    Cleanup(Option<u32>, bool),
     Read(PathBuf, Option<u32>),
     Restore(Option<PathBuf>, bool),
     Verify(bool),
@@ -166,6 +192,8 @@ impl Task {
                 Ok(())
             }
             Task::Status => collector::status(cp),
+            Task::Retention(enabled, days) => collector::set_retention(cp, enabled, days),
+            Task::Cleanup(days, apply) => rms_memory_dialogs::retention::cleanup(cp, days, apply),
             Task::Read(p, g) => {
                 let data = collector::read(cp, &p, g)?;
                 std::io::stdout()

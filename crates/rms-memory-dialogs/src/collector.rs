@@ -29,6 +29,22 @@ pub struct Config {
     pub out: PathBuf,
     /// age X25519 public key; when set every collected file is encrypted to it
     pub recipient: Option<String>,
+    /// remove idle sessions from the archive on the 1st of each month
+    #[serde(default = "default_retention_enabled")]
+    pub retention_enabled: bool,
+    /// days without activity after which a session is removed
+    #[serde(default = "default_retention_days")]
+    pub retention_days: u32,
+}
+
+pub const DEFAULT_RETENTION_DAYS: u32 = 30;
+
+fn default_retention_enabled() -> bool {
+    true
+}
+
+fn default_retention_days() -> u32 {
+    DEFAULT_RETENTION_DAYS
 }
 
 /// What is archived for one logical file (a source file or a logical export).
@@ -45,6 +61,12 @@ pub(crate) struct Entry {
     pub(crate) nseg: u32,
     /// archive location: <tool>/<project>/<name>
     pub(crate) rel: String,
+    /// unix seconds of the last activity in the source session (0: not recorded yet)
+    #[serde(default)]
+    pub(crate) active: u64,
+    /// removed by retention; kept so that an unchanged source is not collected again
+    #[serde(default)]
+    pub(crate) removed: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -52,6 +74,9 @@ pub(crate) struct State {
     #[serde(default)]
     pub(crate) v: u32,
     pub(crate) seen: BTreeMap<String, Entry>,
+    /// unix seconds of the last retention pass (0: none yet)
+    #[serde(default)]
+    pub(crate) last_cleanup: u64,
 }
 
 /// Segments per generation before a compacting rewrite; generations kept when content was rewritten.
@@ -137,6 +162,14 @@ struct Found {
     kind: Kind,
     /// precomputed change signature for exports
     sig: Option<(u64, u64)>,
+    /// last activity (unix seconds) when the source records it; files use their mtime
+    active: Option<u64>,
+}
+
+/// Unix seconds from a timestamp that may be in milliseconds.
+fn unix_secs(t: i64) -> Option<u64> {
+    let t = u64::try_from(t).ok().filter(|t| *t > 0)?;
+    Some(if t > 100_000_000_000 { t / 1000 } else { t })
 }
 
 impl Found {
@@ -149,6 +182,7 @@ impl Found {
             name,
             kind,
             sig: None,
+            active: None,
         }
     }
 }
@@ -436,6 +470,7 @@ fn discover_opencode(out: &mut Vec<Found>) {
             project: last_component(&dir),
             name: format!("{}.jsonl", sanitize(&id)),
             sig: Some((nmsg as u64, updated as u64)),
+            active: unix_secs(updated),
             kind: Kind::Export(Box::new(move || {
                 let conn = open_ro(&db)?;
                 let mut lines = Vec::new();
@@ -499,12 +534,12 @@ fn discover_cursor(out: &mut Vec<Found>) {
             }
         }
     }
-    let Ok(mut st) = conn.prepare("select substr(key, 14), length(value) from cursorDiskKV where key >= 'composerData:' and key < 'composerData;'") else { return };
-    let comps: Vec<(String, i64)> = st
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+    let Ok(mut st) = conn.prepare("select substr(key, 14), length(value), case when json_valid(value) then coalesce(json_extract(value, '$.lastUpdatedAt'), json_extract(value, '$.createdAt')) end from cursorDiskKV where key >= 'composerData:' and key < 'composerData;'") else { return };
+    let comps: Vec<(String, i64, Option<i64>)> = st
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2).unwrap_or(None))))
         .map(|it| it.flatten().collect())
         .unwrap_or_default();
-    for (id, len) in comps {
+    for (id, len, updated) in comps {
         let lo = format!("bubbleId:{id}:");
         let hi = format!("bubbleId:{id};");
         let n: i64 = conn
@@ -523,6 +558,7 @@ fn discover_cursor(out: &mut Vec<Found>) {
             project: project_of.get(&id).cloned().unwrap_or_else(|| "unknown".into()),
             name: format!("{}.jsonl", sanitize(&id)),
             sig: Some((n as u64, len as u64)),
+            active: updated.and_then(unix_secs),
             kind: Kind::Export(Box::new(move || {
                 let conn = open_ro(&db)?;
                 let mut lines = Vec::new();
@@ -575,6 +611,9 @@ fn discover_zed(out: &mut Vec<Found>) {
             project,
             name: format!("{}.json", sanitize(&id)),
             sig: Some((len as u64, stamp)),
+            active: chrono::DateTime::parse_from_rfc3339(&updated)
+                .ok()
+                .and_then(|t| unix_secs(t.timestamp())),
             kind: Kind::Export(Box::new(move || {
                 let conn = open_ro(&db)?;
                 conn.query_row(
@@ -651,6 +690,7 @@ fn discover_deepseek(out: &mut Vec<Found>) {
                 project,
                 name: format!("{id}.jsonl"),
                 sig: Some((meta.len(), mtime_secs(&meta))),
+                active: Some(mtime_secs(&meta)),
                 kind: Kind::Export(Box::new(move || read_zstd_stream(&src))),
             });
         }
@@ -667,6 +707,25 @@ pub(crate) fn load_state(c: &Config) -> State {
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
     State { v: 2, ..st }
+}
+
+pub(crate) fn save_state(c: &Config, st: &State) -> Result<(), String> {
+    let s = serde_json::to_string(st).map_err(|e| e.to_string())?;
+    write_atomic(&state_path(c), s.as_bytes())
+}
+
+/// Held while the state file is read and rewritten, so a watching collector and a manual
+/// cleanup never overwrite each other. Released when dropped.
+pub(crate) fn lock_archive(c: &Config) -> Result<fs::File, String> {
+    private_dirs(&c.out).map_err(|e| e.to_string())?;
+    let f = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(c.out.join(".lock"))
+        .map_err(|e| e.to_string())?;
+    f.lock().map_err(|e| e.to_string())?;
+    Ok(f)
 }
 
 pub(crate) fn encrypt_bytes(recipient: &str, data: &[u8]) -> Result<Vec<u8>, String> {
@@ -761,6 +820,8 @@ fn store(
             generation,
             nseg: u32::from(!data.is_empty()),
             rel: rel.clone(),
+            active: 0,
+            removed: false,
         })
     };
     let Some(e) = prev else { return full(1) };
@@ -815,6 +876,13 @@ fn collect_once(c: &Config) -> (usize, usize, usize) {
         }
     }
     let t_loop = std::time::Instant::now();
+    let _lock = match lock_archive(c) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("cannot lock the archive: {e}");
+            return (0, 0, 1);
+        }
+    };
     let mut st = load_state(c);
     let (mut copied, mut same, mut failed) = (0, 0, 0);
     for f in found {
@@ -837,11 +905,21 @@ fn collect_once(c: &Config) -> (usize, usize, usize) {
                 sig
             }
         };
-        if st.seen.get(&key).is_some_and(|e| e.sig == sig) {
+        let active = f.active.unwrap_or(match f.kind {
+            Kind::Export(_) => crate::retention::now(),
+            _ => sig.1,
+        });
+        if let Some(e) = st.seen.get_mut(&key)
+            && e.sig == sig
+        {
+            if e.active == 0 {
+                e.active = active;
+            }
             same += 1;
             continue;
         }
-        let prev = st.seen.get(&key).cloned();
+        // a removed session that changed again starts over
+        let prev = st.seen.get(&key).filter(|e| !e.removed).cloned();
         let Found {
             src,
             tool,
@@ -863,7 +941,8 @@ fn collect_once(c: &Config) -> (usize, usize, usize) {
             snapshot,
         };
         match data.and_then(|d| store(c, &dest, prev.as_ref(), sig, &d)) {
-            Ok(e) => {
+            Ok(mut e) => {
+                e.active = active;
                 st.seen.insert(key, e);
                 copied += 1;
             }
@@ -879,8 +958,9 @@ fn collect_once(c: &Config) -> (usize, usize, usize) {
             t_loop.elapsed()
         );
     }
-    if let Ok(s) = serde_json::to_string(&st) {
-        let _ = write_atomic(&state_path(c), s.as_bytes());
+    if let Err(e) = save_state(c, &st) {
+        eprintln!("cannot save the state: {e}");
+        failed += 1;
     }
     (copied, same, failed)
 }
@@ -967,7 +1047,7 @@ impl Reader {
 }
 
 /// `<base>.g0001.s0001[.age]` -> (base, generation, segment)
-fn parse_seg(file: &str) -> Option<(String, u32, u32)> {
+pub(crate) fn parse_seg(file: &str) -> Option<(String, u32, u32)> {
     let n = file.strip_suffix(".age").unwrap_or(file);
     let cut = n.len().checked_sub(12)?;
     let (base, tail) = (n.get(..cut)?, n.get(cut..)?);
@@ -1080,7 +1160,7 @@ fn restore(c: &Config, to: Option<&Path>, native: bool) -> Result<(), String> {
     }
     if native {
         let st = load_state(c);
-        for (key, e) in &st.seen {
+        for (key, e) in st.seen.iter().filter(|(_, e)| !e.removed) {
             let dest = Path::new(key);
             if !key.starts_with('/') || dest.exists() {
                 skipped += usize::from(dest.exists());
@@ -1106,7 +1186,7 @@ fn verify(c: &Config, deep: bool) -> Result<(), String> {
     let st = load_state(c);
     let mut rd = Reader::new();
     let (mut ok, mut bad) = (0, 0);
-    for (key, e) in &st.seen {
+    for (key, e) in st.seen.iter().filter(|(_, e)| !e.removed) {
         let check = (|| -> Result<(), String> {
             let segs = resolve_logical(&c.out.join(&e.rel), Some(e.generation))?;
             if segs.len() as u32 != e.nseg {
@@ -1184,6 +1264,8 @@ pub fn init(cp: &Path, out: Option<PathBuf>, encrypt: bool) -> Result<(), String
         mode: Mode::Collect,
         out: out.unwrap_or_else(|| home().join("dialogs-archive")),
         recipient: None,
+        retention_enabled: default_retention_enabled(),
+        retention_days: default_retention_days(),
     };
     private_dirs(&c.out).map_err(|e| e.to_string())?;
     if encrypt {
@@ -1206,6 +1288,29 @@ pub fn set_mode(cp: &Path, mode: Mode) -> Result<(), String> {
     Ok(())
 }
 
+/// Change the retention settings (`None` leaves a value as it is) and print them.
+pub fn set_retention(cp: &Path, enabled: Option<bool>, days: Option<u32>) -> Result<(), String> {
+    let mut c = load_config(cp)?;
+    if days == Some(0) {
+        return Err("retention period must be at least 1 day".into());
+    }
+    if enabled.is_some() || days.is_some() {
+        c.retention_enabled = enabled.unwrap_or(c.retention_enabled);
+        c.retention_days = days.unwrap_or(c.retention_days);
+        save_config(cp, &c)?;
+    }
+    println!("{}", retention_line(&c));
+    Ok(())
+}
+
+fn retention_line(c: &Config) -> String {
+    format!(
+        "retention:  {}, {} days",
+        if c.retention_enabled { "on" } else { "off" },
+        c.retention_days
+    )
+}
+
 /// One pass (or repeated passes with `watch`). Returns nothing; prints a summary per pass.
 pub fn collect(cp: &Path, watch: bool, interval: u64, index: bool) -> Result<(), String> {
     let c = load_config(cp)?;
@@ -1214,12 +1319,17 @@ pub fn collect(cp: &Path, watch: bool, interval: u64, index: bool) -> Result<(),
             mode: c.mode,
             out: c.out.clone(),
             recipient: c.recipient.clone(),
+            retention_enabled: c.retention_enabled,
+            retention_days: c.retention_days,
         });
         if c2.mode == Mode::Off {
             println!("mode=off, nothing collected");
         } else {
             let (n, s, f) = collect_once(&c2);
             println!("copied {n}, unchanged {s}, failed {f}");
+            if let Err(e) = crate::retention::monthly(&c2, crate::retention::now()) {
+                eprintln!("retention: {e}");
+            }
             // an idle pass must not load and rewrite the whole index
             if index && (n > 0 || !crate::index::exists(&c2)) {
                 let (sessions, turns) = crate::index::update(cp)?;
@@ -1237,6 +1347,7 @@ pub fn status(cp: &Path) -> Result<(), String> {
     let c = load_config(cp)?;
     println!("mode:       {:?}", c.mode);
     println!("archive:    {}", c.out.display());
+    println!("{}", retention_line(&c));
     println!(
         "encryption: {}",
         if c.recipient.is_some() {

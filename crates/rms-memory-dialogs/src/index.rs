@@ -5,7 +5,8 @@
 //! ever written to disk. Updating or searching it needs the passphrase (it is loaded into memory).
 
 use crate::collector::{
-    Config, Reader, assemble, encrypt_bytes, load_config, load_state, resolve_logical, write_atomic,
+    Config, Reader, assemble, encrypt_bytes, load_config, load_state, lock_archive,
+    resolve_logical, write_atomic,
 };
 use crate::turns::{self, Turn};
 use rusqlite::{Connection, MAIN_DB, params};
@@ -86,11 +87,12 @@ fn split_rel(rel: &str) -> (String, String, String) {
 /// Adds new and changed sessions to the index. Returns (sessions indexed, turns added).
 pub fn update(cp: &Path) -> Result<(usize, usize), String> {
     let c = load_config(cp)?;
+    let _lock = lock_archive(&c)?;
     let st = load_state(&c);
     let mut rd = Reader::new();
     let mut conn = open(&c, &mut rd)?;
     let (mut sessions, mut total) = (0, 0);
-    for (key, ent) in &st.seen {
+    for (key, ent) in st.seen.iter().filter(|(_, e)| !e.removed) {
         let known: Option<(i64, String)> = conn
             .query_row("select id, hash from sessions where key = ?1", [key], |r| {
                 Ok((r.get(0)?, r.get(1)?))
@@ -153,6 +155,45 @@ pub fn update(cp: &Path) -> Result<(usize, usize), String> {
     }
     save(&c, conn)?;
     Ok((sessions, total))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Purged {
+    Done,
+    /// the encrypted index could not be opened without asking, so the whole file was deleted
+    Dropped,
+}
+
+/// Removes sessions from the index so that their text is gone from disk, never prompting.
+pub(crate) fn purge(c: &Config, keys: &[&str]) -> Result<Purged, String> {
+    let p = path(c);
+    if !p.exists() {
+        return Ok(Purged::Done);
+    }
+    if c.recipient.is_some() && std::env::var_os("RMS_DIALOGS_PASSPHRASE").is_none() {
+        std::fs::remove_file(&p).map_err(e)?;
+        return Ok(Purged::Dropped);
+    }
+    let conn = open(c, &mut Reader::new())?;
+    for key in keys {
+        let id: Option<i64> = conn
+            .query_row("select id from sessions where key = ?1", [key], |r| {
+                r.get(0)
+            })
+            .ok();
+        let Some(id) = id else { continue };
+        conn.execute(
+            "delete from turns_fts where rowid >= ?1 and rowid < ?2",
+            params![id * BLOCK, (id + 1) * BLOCK],
+        )
+        .map_err(e)?;
+        conn.execute("delete from sessions where id = ?1", [id])
+            .map_err(e)?;
+    }
+    conn.execute_batch("insert into turns_fts(turns_fts) values ('optimize'); vacuum;")
+        .map_err(e)?;
+    save(c, conn)?;
+    Ok(Purged::Done)
 }
 
 /// Turns the user's free text into an FTS5 query: every word must occur, the last one as a prefix.

@@ -1,3 +1,4 @@
+pub mod compact;
 pub mod config;
 pub mod dialogs;
 pub mod embedding;
