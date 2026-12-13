@@ -627,9 +627,7 @@ pub async fn sync_vault<'a>(
     indexer: impl Into<EmbedderRef<'a>>,
 ) -> Result<()> {
     let _lock = crate::index_lock::acquire(&store.storage_path).await?;
-    sync_vault_inner(workspace, store, indexer.into()).await?;
-    crate::maintenance::auto_compact_locked(&store.storage_path).await;
-    Ok(())
+    sync_vault_inner(workspace, store, indexer.into()).await
 }
 
 pub async fn try_sync_vault<'a>(
@@ -641,7 +639,6 @@ pub async fn try_sync_vault<'a>(
         return Ok(SyncStatus::Busy);
     };
     sync_vault_inner(workspace, store, indexer.into()).await?;
-    crate::maintenance::auto_compact_locked(&store.storage_path).await;
     Ok(SyncStatus::Completed)
 }
 
@@ -935,9 +932,7 @@ pub async fn index_vault_full<'a>(
     indexer: impl Into<EmbedderRef<'a>>,
 ) -> Result<()> {
     let _lock = crate::index_lock::acquire(&store.storage_path).await?;
-    index_vault_full_inner(workspace, store, indexer.into()).await?;
-    crate::maintenance::auto_compact_locked(&store.storage_path).await;
-    Ok(())
+    index_vault_full_inner(workspace, store, indexer.into()).await
 }
 
 async fn index_vault_full_inner(

@@ -350,7 +350,7 @@ rms-memory embedding use bge-m3              # or: ollama:nomic-embed-text (loca
 | `rms-memory reindex [--vault\|--code\|--all]` | Refreshes Markdown memory (default), derived semantic code memory, or both. |
 | `rms-memory sync` | Incremental LanceDB delete-then-insert sync (also runs automatically during `serve`). |
 | `rms-memory gc` | Prunes orphaned LanceDB indices belonging to deleted vaults. |
-| `rms-memory compact [--apply] [--keep-hours N]` | Frees disk space: merges index fragments and removes old LanceDB versions (kept: last hour). Dry-run by default. The same pass runs by itself once a day after indexing; `RMS_MEMORY_NO_COMPACT=1` switches that off. |
+| `rms-memory compact [--apply] [--keep-hours N]` | Frees disk space: merges index fragments and removes old LanceDB versions (kept: last hour). Dry-run by default. It runs only when you call it. |
 | `rms-memory prune [--older-than-days N] [--apply]` | Archives superseded notes older than N days (default 30) under `artifacts/pruned/YYYY-MM-DD/`. Dry-run by default; never deletes. Distinct from `gc` (orphan DBs) and from supersession (lifecycle marking). |
 | `rms-memory file-history catch-up\|reindex\|query` | Derived `code_path` git file→commit cache (Lance). `reindex` requires `--project`. Prefer MCP `rms_file_history` for agents. |
 | `rms-memory update [--check\|--yes\|--rollback\|--force\|--json]` | Checks the RMS update server and installs a newer binary (signature, size and sha256 verified, atomic swap, `--rollback` restores the previous one). |

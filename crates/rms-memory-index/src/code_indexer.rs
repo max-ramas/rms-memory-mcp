@@ -72,7 +72,6 @@ pub async fn index_code_full<'a>(
     let _lock = crate::index_lock::acquire(&store.storage_path).await?;
     let stats = index_code_full_inner(workspace, store, indexer.into()).await?;
     mark_code_index_completed(&store.storage_path)?;
-    crate::maintenance::auto_compact_locked(&store.storage_path).await;
     Ok(stats)
 }
 
@@ -86,7 +85,6 @@ pub async fn try_index_code<'a>(
     };
     index_code_full_inner(workspace, store, indexer.into()).await?;
     mark_code_index_completed(&store.storage_path)?;
-    crate::maintenance::auto_compact_locked(&store.storage_path).await;
     Ok(CodeIndexStatus::Completed)
 }
 
@@ -111,7 +109,6 @@ pub async fn try_index_code_paths<'a>(
     };
     index_code_paths_inner(workspace, store, indexer, paths).await?;
     mark_code_index_completed(&store.storage_path)?;
-    crate::maintenance::auto_compact_locked(&store.storage_path).await;
     Ok(CodeIndexStatus::Completed)
 }
 

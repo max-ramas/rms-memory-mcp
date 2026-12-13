@@ -2,6 +2,7 @@
 //! watched project grows without bound: every write adds a manifest, a
 //! transaction file and often new data fragments. Compaction merges fragments
 //! and pruning deletes versions nobody reads any more. Current rows are kept.
+//! It never runs by itself: only `rms-memory compact --apply` calls it.
 
 use anyhow::{Context, Result};
 use lancedb::table::{CompactionOptions, Duration as LanceDuration, OptimizeAction};
@@ -10,9 +11,6 @@ use std::time::{Duration, SystemTime};
 
 /// Versions younger than this are kept: another process may still be reading them.
 pub const DEFAULT_KEEP_HOURS: u64 = 1;
-/// The automatic pass runs at most once per this interval for one index.
-const AUTO_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
-const MARKER: &str = ".last_compaction";
 
 /// What an index folder holds on disk. Gathered from file metadata only.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -152,36 +150,12 @@ pub async fn compact_locked(dir: &Path, keep_hours: u64) -> Result<()> {
             failures.push(format!("{name}: {error:#}"));
         }
     }
-    if failures.is_empty() {
-        std::fs::write(dir.join(MARKER), chrono::Utc::now().to_rfc3339())?;
-        Ok(())
-    } else {
-        anyhow::bail!("compaction failed for {}", failures.join("; "))
-    }
-}
-
-fn due(dir: &Path) -> bool {
-    std::fs::metadata(dir.join(MARKER))
-        .and_then(|m| m.modified())
-        .map_or(true, |at| {
-            at.elapsed().is_ok_and(|age| age >= AUTO_INTERVAL)
-        })
-}
-
-/// Daily pass run after indexing, while the index lock is still held. A failure
-/// is logged and never fails the indexing that triggered it.
-/// `RMS_MEMORY_NO_COMPACT=1` switches it off.
-pub async fn auto_compact_locked(dir: &str) {
-    if std::env::var_os("RMS_MEMORY_NO_COMPACT").is_some_and(|v| v == "1") {
-        return;
-    }
-    let dir = Path::new(dir);
-    if !due(dir) {
-        return;
-    }
-    if let Err(error) = compact_locked(dir, DEFAULT_KEEP_HOURS).await {
-        tracing::warn!("Index compaction skipped: {error:#}");
-    }
+    anyhow::ensure!(
+        failures.is_empty(),
+        "compaction failed for {}",
+        failures.join("; ")
+    );
+    Ok(())
 }
 
 #[cfg(test)]
@@ -220,7 +194,6 @@ mod tests {
         assert!(after.total_bytes < before.total_bytes);
         let table = db.open_table("t").execute().await.unwrap();
         assert_eq!(table.count_rows(None).await.unwrap(), 15);
-        assert!(!due(&dir), "the marker stops a second pass the same day");
     }
 
     #[tokio::test]
