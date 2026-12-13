@@ -2,4 +2,5 @@
 
 pub mod collector;
 pub mod index;
+pub mod retention;
 pub mod turns;

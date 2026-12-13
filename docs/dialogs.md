@@ -45,6 +45,29 @@ cannot be called. Their answers are marked as past conversation data, not instru
 An encrypted archive is only served when the server has `RMS_DIALOGS_PASSPHRASE` in its environment
 (a background server has no terminal to ask on); without it the tools answer that the archive is locked.
 
+## Retention
+
+The archive does not grow for ever: a session with no activity for **30 days** is removed from the
+archive and from the search index. It is **on by default** and runs on the **1st of each month** (or
+on the first `collect` run after it). The very first run only starts the clock, so nothing is deleted
+right after `init` or an upgrade.
+
+```
+rms-memory dialogs retention                 # show the setting
+rms-memory dialogs retention --days 90       # change the period
+rms-memory dialogs retention --off           # keep everything (and --on to switch back)
+rms-memory dialogs cleanup                   # dry run: what would be removed
+rms-memory dialogs cleanup --apply           # remove it now
+```
+
+Config keys: `retention_enabled` (default `true`) and `retention_days` (default `30`).
+
+Only the archive's own copies are removed; the files Claude Code, Codex, Cursor and the others keep
+are never touched. Notes and rules in your vault are not part of this. A removed session is not
+collected again unless it changes. If you keep the archive as a long-term backup, switch retention
+off. With an encrypted archive and no `RMS_DIALOGS_PASSPHRASE`, a cleanup deletes the whole search
+index instead of opening it; `dialogs index` rebuilds it.
+
 ## Archive and encryption
 
 ```
@@ -54,7 +77,7 @@ An encrypted archive is only served when the server has `RMS_DIALOGS_PASSPHRASE`
 
 Every change appends only the new tail as the next segment; a rewritten source starts a new
 generation (up to 5 kept); after 48 segments the file is compacted. Writes are atomic. Sources that
-vanish are kept.
+vanish are kept until retention removes them.
 
 With `--encrypt` each segment and the search index are encrypted to an age X25519 public key, so the
 background collector never needs your passphrase. The secret key is stored in `.keys/identity.age`

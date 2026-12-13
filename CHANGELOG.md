@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-13
+
+### Added
+- **`rms-memory compact`.** LanceDB never removes old table versions, so the indexes of watched projects can grow by gigabytes. The command shows the sizes (dry run); `--apply` merges fragments and removes versions older than an hour. Current rows and your notes are untouched. It never runs by itself.
+- **Retention for `rms-memory dialogs`.** Archived sessions with no activity for 30 days are removed from the archive and the search index on the 1st of each month (or the first collector run after it). On by default; the first run only starts the clock. `dialogs retention --on|--off --days N` changes it, `dialogs cleanup` is a dry run and `dialogs cleanup --apply` removes now. Notes, rules and the files the AI tools keep themselves are never touched.
+
 ## [1.5.2] - 2026-12-04
 
 ### Security
