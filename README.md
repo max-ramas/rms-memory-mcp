@@ -17,7 +17,7 @@ Stop re-explaining your architecture to Cursor, Zed, and Claude Code and other I
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)]()
 [![MCP](https://img.shields.io/badge/protocol-MCP-blueviolet)](https://modelcontextprotocol.io)
 
-[Features](#-key-features) • [Download](#-download) • [Install](#-installation) • [Quick Start](#-quick-start) • [CLI](#-cli-commands) • [MCP Tools](#-mcp-tools-exposed) • [Architecture](#-architecture-highlights)
+[Features](#-key-features) • [Benchmarks](#-benchmarks-and-field-notes) • [Download](#-download) • [Install](#-installation) • [Quick Start](#-quick-start) • [CLI](#-cli-commands) • [MCP Tools](#-mcp-tools-exposed) • [Architecture](#-architecture-highlights)
 
 </div>
 
@@ -95,6 +95,28 @@ You're developing a single project but switching between different agents — Cu
 | 🧠 **Audit Metadata** | Every record auto-receives `last_modified_by`, `timestamp`, `confidence`, `source` — agents can filter by reliability. |
 | 🔀 **Multi-Scope** | `--scope` flag supports arbitrary identifiers beyond filesystem paths (thread IDs, lead IDs, etc.). |
 | 🖥️ **Optional Companion GUI** | Paid Tauri desktop app: visual Markdown/graph editor, Git & Vault sync, Doctor dashboard, AI-assisted organizer/Wiki (BYOK), and cross-tool spend tracking — layered on top of the same vault, never required. See [GUI-README.md](./GUI-README.md). Install and open it from the terminal with `rms-memory gui`. |
+
+## 📊 Benchmarks and field notes
+
+We tested coding agents on a small synthetic Python project. Three tasks required team rules deliberately absent from the code: retry timing, an API rate limit, and a late-fee policy. The same model attempted each task with and without access to an isolated RMS Memory vault; hidden checks scored the solutions. Selected results from the [full benchmark](https://rms-ds.com/en/blog/rms-memory-benchmark):
+
+| Model (agent environment) | Checks passed without memory | With RMS Memory |
+|---|---:|---:|
+| Claude Haiku (Claude Code) | 16% | 94% |
+| GPT-6.3 Astra (Codex) | 36% | 100% |
+| Gemini 4 Neon (Antigravity CLI) | 50% | 100% |
+| Grok 4.7 (Grok Build CLI) | 26% | 100% |
+
+These are **within-model A/B comparisons**, not a ranking of models or agents: their harnesses differ. The tasks intentionally depend on missing project-specific rules, so the gains are an upper bound for this setup, not a promised improvement on every repository. The full article includes all tested models, the eight-task Claude results, methodology, confidence intervals, and the cases where an imprecise memory note made an answer worse.
+
+More from the series:
+
+| Article | Takeaway |
+|---|---|
+| [What project memory changes for an AI coding agent](https://rms-ds.com/en/blog/rms-memory-benchmark) | Full A/B results and limitations across Claude, GPT, Gemini, Grok, and DeepSeek. |
+| [GPT-6.3 Astra and Grok 4.7: strong models still do not know your rules](https://rms-ds.com/en/blog/gpt-6-3-astra-memory) | Astra passed 15/42 hidden checks without memory and 42/42 with it; its nine runs went from 0/9 to 9/9 fully correct. |
+| [Ask or guess?](https://rms-ds.com/en/blog/ask-or-guess) | Code examples show how plausible defaults can quietly replace an undocumented team policy, even when `make check` passes. |
+| [One agent, two memories](https://rms-ds.com/en/blog/claude-code-two-memories) | In 66 Claude Code sessions, 92% of the *text written to memory* went to RMS Memory versus 8% to built-in memory. This is an observed write distribution under a rule directing project knowledge to RMS Memory, **not** an A/B quality result or proof of an unaided preference. |
 
 ## 📥 Download
 
