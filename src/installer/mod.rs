@@ -1,3 +1,4 @@
+pub mod claude_code;
 pub mod dsh;
 pub mod hooks;
 pub mod macos;
@@ -35,6 +36,7 @@ pub async fn run_installer_with_executable(
 
     let base_dirs = directories::BaseDirs::new().context("Cannot find base directories")?;
     let home = base_dirs.home_dir();
+    let claude_cli = claude_code::find_cli(home);
 
     let registry = registry::get_ide_registry();
     let mut valid_targets = Vec::new();
@@ -90,7 +92,11 @@ pub async fn run_installer_with_executable(
         }
     }
 
-    if valid_targets.is_empty() && !dsh::is_installed(home) {
+    if claude_cli.is_some() {
+        found_ides.insert("Claude Code".to_string());
+    }
+
+    if valid_targets.is_empty() && claude_cli.is_none() && !dsh::is_installed(home) {
         println!("[!] No IDE configurations found.");
         return Ok(());
     }
@@ -100,9 +106,11 @@ pub async fn run_installer_with_executable(
     println!("[🔍] Found: {}", ides_list.join(", "));
 
     let mut selected_targets = Vec::new();
+    let mut selected_claude_code = false;
 
     if auto_yes {
         selected_targets = valid_targets;
+        selected_claude_code = claude_cli.is_some();
     } else {
         let choices = &["[1] Connect All", "[2] Select Manually", "[3] Cancel"];
         let selection = Select::with_theme(&ColorfulTheme::default())
@@ -114,12 +122,16 @@ pub async fn run_installer_with_executable(
         match selection {
             0 => {
                 selected_targets = valid_targets;
+                selected_claude_code = claude_cli.is_some();
             }
             1 => {
-                let items: Vec<String> = valid_targets
+                let mut items: Vec<String> = valid_targets
                     .iter()
                     .map(|(p, _, i, _)| format!("{} ({})", i.name, p.display()))
                     .collect();
+                if claude_cli.is_some() {
+                    items.push("Claude Code (user-scoped MCP via claude CLI)".to_string());
+                }
                 let chosen = MultiSelect::with_theme(&ColorfulTheme::default())
                     .with_prompt(
                         "Select configuration files to patch (Space to toggle, Enter to confirm)",
@@ -132,7 +144,11 @@ pub async fn run_installer_with_executable(
                     return Ok(());
                 }
                 for idx in chosen {
-                    selected_targets.push(valid_targets[idx].clone());
+                    if idx == valid_targets.len() {
+                        selected_claude_code = true;
+                    } else {
+                        selected_targets.push(valid_targets[idx].clone());
+                    }
                 }
             }
             _ => {
@@ -227,6 +243,13 @@ pub async fn run_installer_with_executable(
                 "[⚠️] Failed to safely patch {}. It might be malformed or use an unsupported format.",
                 candidate.display()
             );
+        }
+    }
+
+    if selected_claude_code && let Some(ref claude) = claude_cli {
+        // A conflicting entry or a failing CLI must not abort the other clients.
+        if let Err(error) = claude_code::install(home, claude, &executable, auto_yes, dry_run) {
+            eprintln!("[⚠️] Claude Code: {error:#}");
         }
     }
 
@@ -443,6 +466,17 @@ pub async fn run_uninstaller(auto_yes: bool, dry_run: bool) -> Result<()> {
         }
         Ok(false) => {}
         Err(error) => eprintln!("[⚠️] DeepSeek Harness uninstall: {error:#}"),
+    }
+
+    if let Some(claude) = claude_code::find_cli(home) {
+        match claude_code::uninstall(home, &claude, auto_yes, dry_run) {
+            Ok(true) => {
+                println!("[🗑️] Removed from Claude Code user scope");
+                uninstalled += 1;
+            }
+            Ok(false) => {}
+            Err(error) => eprintln!("[⚠️] Claude Code uninstall: {error:#}"),
+        }
     }
 
     if uninstalled == 0 {
