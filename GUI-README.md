@@ -1,7 +1,7 @@
 # RMS Memory GUI
 
-**Current version:** GUI `1.4.1` (works with any MCP `1.4.x`; MCP `1.4.2` is a Linux memory fix only).
-This release adds Continuity panels for index freshness, git branch, memory hygiene and closed checkpoints, an embedding-model picker in Settings, HTML/CSS/C#/PHP/Kotlin/SQL code languages, respect for read-only Obsidian vaults and doctor credential findings.
+**Current version:** GUI `1.6.0` (versions are unified with MCP; it works with MCP `1.6.x`).
+Recent additions: chat archive cleanup in Settings → General (1.6.0), a signed and notarized macOS app (1.5.0), Reminders, code-index state in Search and MCP install/update from About (1.4.0).
 
 > ### 🔒 Privacy promise
 > RMS does **not** collect your data or usage statistics. RMS Memory GUI has no analytics of any kind,
@@ -34,6 +34,8 @@ the same vaults and projects served by MCP.
 | Editor | Visual (Milkdown) and Raw (Monaco) Markdown editing, create/rename/delete files and folders, dirty-state protection |
 | Hybrid graph | Full WebGL Markdown + code + semantic graph; create user edges; suppress/restore durable overrides; independent filters, search and deep zoom |
 | Source control | Per-project Git status/diff/history plus a separate global Vault Git/GitHub sync (safe commit → pull → push); Project Git automation card in Settings |
+| Reminders | List, add, snooze, complete and cancel agent reminders; delivery switch and warning windows |
+| Dialogs archive | Monthly cleanup on/off, retention period, clean now after a preview (MCP 1.6.0+) |
 | Doctor & Setup | Init, MCP client installation, indexing, sync, GC, doctor and Wiki generation from one screen; Settings choose the embedding model (bundled or local Ollama) and the code languages |
 | AI & Wiki (optional) | Bring-your-own-key organizer across 12 providers; proposal-only workflow — every change is reviewed with sources and a before/after diff before it touches the vault |
 | Spend | Local token/cost ledger across your AI coding tools. Full Spend Settings live in the separate `rms-spend` app |
@@ -86,7 +88,7 @@ the asset whose platform and architecture match your machine:
 | Linux x64 | `.AppImage`, `.deb`, or `.rpm` |
 
 The public release uses the same `v<version>` tag as the GUI build (unified with MCP:
-**`v1.3.1`** for this release). Installer assets are named `rms_memory_gui_<version>_*` (publish fails
+for example `v1.6.0`; an MCP-only release carries the latest GUI installers forward). Installer assets are named `rms_memory_gui_<version>_*` (publish fails
 if the version is missing from the basename) and checksums live in
 `rms_memory_gui_SHA256SUMS.txt`. The GUI pipeline runs both for a pushed `v*` tag
 and for a manual dispatch that supplies the same version tag as

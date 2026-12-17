@@ -4,8 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-17
+
 ### Fixed
 - **Claude Code auto-install:** `rms-memory install` now registers the standalone server through `claude mcp add --scope user`, independently of Claude Desktop. It discovers the Claude Code CLI even when installed in `~/.local/bin`, skips an identical user-scoped entry on repeat runs, refuses to overwrite a different entry, and removes the managed entry with `rms-memory uninstall`.
+
+### Docs
+- README and GUI-README brought up to date: dialogs tools and retention, command options, supported clients, build requirements.
 
 ## [1.6.0] - 2026-12-13
 

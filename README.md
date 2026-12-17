@@ -6,7 +6,7 @@
 
 **Persistent, local-first memory for your AI coding agents.**
 
-Stop re-explaining your architecture to Cursor, Zed, and Claude Code and other IDEs every single session.
+Stop re-explaining your architecture to Claude Code, Cursor, Zed and other IDEs every single session.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Rust](https://img.shields.io/badge/Rust-1.96.1-orange?logo=rust)](https://www.rust-lang.org/)
@@ -82,11 +82,13 @@ You're developing a single project but switching between different agents — Cu
 | 🧭 **Multi-project MCP routing (v1.0.8+)** | Explicit `project` always rebinds the active vault; empty Cursor `roots/list` falls back to process cwd; injected rules require `project: "<key>"` on every memory tool call; `rms-memory inject-rules [--all]` refreshes keys. |
 | 🔗 **Cross-project federated search (v1.0.9)** | Pass `projects: [key, …]` to `rms_search` / `rms_code_search` for read-only RRF federation. Vault/all across multiple projects requires `cross_project_vault=true` on every listed key (hard fail otherwise). |
 | 🧊 **Concurrent bind cache (v1.0.9)** | Up to 4 warm Store+watcher pairs (LRU); multi-root IDE sessions stop thrashing open/close. |
-| 🧱 **Cargo workspace (v1.0.9+)** | `rms-memory-{core,index,vault,cli}` path crates under `crates/`; public umbrella `rms-memory-mcp` keeps stable module paths for the GUI. `cli` hosts cycle-free `gc`/`prune` (1.1.1). See [docs/crate-split.md](./docs/crate-split.md). |
+| 🧱 **Cargo workspace (v1.0.9+)** | `rms-memory-{core,index,vault,cli,dialogs}` path crates under `crates/`; public umbrella `rms-memory-mcp` keeps stable module paths for the GUI. `cli` hosts cycle-free `gc`/`prune` (1.1.1). See [docs/crate-split.md](./docs/crate-split.md). |
 | 📦 **Unified Releases** | Public assets use `rms_memory_mcp_<version>_<target>.*` / `rms_memory_gui_<version>_*` on the **same** `vX.Y.Z` tag (MCP + GUI share numbering). Unversioned names are no longer published. |
 | 🪶 **Small idle footprint (v1.3.0)** | Each `serve` process loads the embedding model only when it needs to embed and releases it after 5 idle minutes (`RMS_MEMORY_MODEL_IDLE_SECS`), so many IDEs with an idle server cost about 50 MB each instead of a model copy each. Since 1.4.2 on Linux the freed memory is also handed back to the system (an idle process drops to about 100 MB instead of staying near 700 MB). |
 | ⚙️ **Dynamic Auto-Installer** | `rms-memory install` scans your system and wires itself into every supported IDE. |
-| 📜 **Rules-as-Code Patching** | Non-destructive AST patching of `.cursorrules`, `.zed/assistant.md`, etc. Opt-in by default. |
+| 🗄️ **Dialogs archive (v1.5)** | Optional, local and encryptable archive of your AI-assistant dialogs with full-text search (`rms-memory dialogs`, MCP `rms_dialogs_search` / `rms_dialogs_read`); idle sessions are cleaned up after 30 days by default (1.6.0). See [docs/dialogs.md](./docs/dialogs.md). |
+| 💾 **Index compaction (v1.6)** | `rms-memory compact` merges index fragments and removes old LanceDB versions when you ask it to (dry-run by default). |
+| 📜 **Rules-as-Code Patching** | Non-destructive patching of `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.cursorrules`, `.zed/assistant.md`, etc. Opt-in by default. |
 | 🧪 **Durable Vault Writes** | `rms_write` creates rolling `.bak` backups and atomically replaces `create`/`replace` targets after fsync, so interrupted writes never expose a truncated Markdown file. Optional `dry_run` previews create/update/noop without touching disk or the index (fingerprint ignores volatile audit stamps). |
 | 📜 **File git history (v1.1.2)** | Derived `code_path` file→commit cache (`rms_file_history` / `rms-memory file-history`); agents should not shell `git log`. Optional search `include_file_history` attaches the last 3 commits per **code** hit (not with federated `projects`). |
 | 📚 **Canonical Wiki Isolation** | Generated `<vault>/wiki/**` stay Git-synchronized but are excluded from indexes/search/watchers/graph/packs; MCP write and canonical DocumentService also reject wiki paths (wiki-safe writers only). |
@@ -196,6 +198,8 @@ irm https://raw.githubusercontent.com/max-ramas/rms-memory-mcp/master/scripts/in
 
 ### Option 3: Build from Source
 
+Needs Rust 1.96.1 (picked up from `rust-toolchain.toml` by rustup) and `protoc` (Protocol Buffers compiler) on your `PATH`.
+
 ```bash
 # 1. Clone the repository
 git clone https://github.com/max-ramas/rms-memory-mcp.git
@@ -215,7 +219,7 @@ to crates.io. Internal workspace members (`rms-memory-core` / `index` / `vault` 
 `cli`) stay `publish = false` (path deps for local builds and the companion GUI).
 Release packaging flattens those crates into a staging tree via
 `scripts/flatten-for-crates-io.py` before `cargo publish` (as of **1.1.1** the
-staging tree also inlines `rms-memory-cli`) — see
+staging tree also inlines `rms-memory-cli`, and later `rms-memory-dialogs`) — see
 [docs/crate-split.md](./docs/crate-split.md).
 
 ```bash
@@ -333,7 +337,7 @@ rms-memory config --code-languages auto
 rms-memory config --code-languages go,typescript,tsx,vue
 ```
 
-Supported names are `rust`, `go`, `javascript`, `jsx`, `typescript`, `tsx`, `python`, `c`, `cpp`, `java`, `ruby`, `swift`, `vue`, `csharp`, `php`, `kotlin`, `sql`, `html`, and `css`. Generated paths (`node_modules`, `.next`, `.nuxt`, `target`, `vendor`, and `coverage`) are always excluded. Ambiguous `.h` files are indexed as C exactly once; use `.hpp`, `.hh`, or `.hxx` for C++ headers. Vue indexes only inline JavaScript/TypeScript `<script>` contents and maps results back to the `.vue` host file; templates, styles, `script setup` macros, and external `src` scripts remain outside v1.0.5 semantic extraction.
+Supported names are `rust`, `go`, `javascript`, `jsx`, `typescript`, `tsx`, `python`, `c`, `cpp`, `java`, `ruby`, `swift`, `vue`, `csharp`, `php`, `kotlin`, `sql`, `html`, and `css`. Generated paths (`node_modules`, `.next`, `.nuxt`, `target`, `vendor`, and `coverage`) are always excluded. Ambiguous `.h` files are indexed as C exactly once; use `.hpp`, `.hh`, or `.hxx` for C++ headers. Vue indexes only inline JavaScript/TypeScript `<script>` contents and maps results back to the `.vue` host file; templates, styles, `script setup` macros, and external `src` scripts are not indexed.
 HTML files contribute inline JavaScript `<script>` blocks (mapped back to the `.html` file) and elements with an `id`; CSS files contribute rule sets by selector and `@keyframes`. SQL files contribute `CREATE TABLE / VIEW / TYPE / FUNCTION / PROCEDURE / TRIGGER` statements.
 
 ### Use an existing Obsidian vault
@@ -365,10 +369,10 @@ rms-memory embedding use bge-m3              # or: ollama:nomic-embed-text (loca
 | `rms-memory init` | Registers a project into the global registry. `--dry-run` supported. `--full` forces creation of all IDE rule templates. |
 | `rms-memory inject-rules [--all]` | Re-injects managed IDE rule blocks with the concrete registry `project` key (existing files only, unless `--full`). Use after template updates. Fail-closed: a single unregistered path is refused rather than injected with a guessed key — run `init` there first, or use `--all` to refresh every registered project. |
 | `rms-memory import` | Scans for existing docs (`README.md`, `docs/`, `ADR/`) and imports them — interactively or via `--auto-import`. `--obsidian <DIR> [--into obsidian] [--dry-run]` copies an Obsidian vault (notes, attachments, folders) into the project vault without touching the source or overwriting files. |
-| `rms-memory install` | Hooks the server into supported IDEs. `--dry-run` supported. |
-| `rms-memory uninstall` | Removes the server from all discovered IDE configurations. |
-| `rms-memory doctor` | Runs 8-point vault health diagnostics (the 8th reports credentials stored in notes, never changing them; a 9th checks `patterns/` notes against the code when the vault has them), shows the code-index state and prints update / restart notices. `--repair-frontmatter` safely repairs duplicate, missing, and known attached frontmatter IDs with backups; arbitrary invalid YAML is reported but never rewritten automatically. |
-| `rms-memory config` | Without flags: prints global + current-project settings, then offers interactive global editing. Any flag runs non-interactively. Global: `--vault-path`, `--auto-add`, `--inject-rules`, `--auto-import skip\|link\|import_organize\|import`, `--max-backups N`. Project (cwd or `--scope <path>`): `--code-index-mode off\|manual\|watch`, `--code-languages auto\|<comma-list>`, `--include <globs>`, `--exclude <globs>`, `--cross-project-vault true\|false`. |
+| `rms-memory install` | Hooks the server into supported IDEs. `--yes` skips the prompts (required when there is no terminal), `--dry-run` previews. |
+| `rms-memory uninstall` | Removes the server from all discovered IDE configurations. `--yes`, `--dry-run`. |
+| `rms-memory doctor` | Runs 8-point vault health diagnostics (the 8th reports credentials stored in notes, never changing them; a 9th checks `patterns/` notes against the code when the vault has them), shows the code-index state and prints update / restart notices. `--repair-path <file>` repairs one file; `--stamp-project --project <key>` (dry-run unless `--apply`) stamps the project label on documents. `--repair-frontmatter` safely repairs duplicate, missing, and known attached frontmatter IDs with backups; arbitrary invalid YAML is reported but never rewritten automatically. |
+| `rms-memory config` | Without flags: prints global + current-project settings, then offers interactive global editing. Any flag runs non-interactively. Global: `--vault-path`, `--auto-add`, `--inject-rules`, `--auto-import skip\|link\|import_organize\|import`, `--max-backups N`. Project (cwd or `--scope <path>`): `--code-index-mode off\|manual\|watch`, `--code-languages auto\|<comma-list>`, `--include <globs>`, `--exclude <globs>`, `--cross-project-vault true\|false`, `--read-only true\|false`. |
 | `rms-memory reindex [--vault\|--code\|--all]` | Refreshes Markdown memory (default), derived semantic code memory, or both. |
 | `rms-memory sync` | Incremental LanceDB delete-then-insert sync (also runs automatically during `serve`). |
 | `rms-memory gc` | Prunes orphaned LanceDB indices belonging to deleted vaults. |
@@ -390,7 +394,7 @@ rms-memory embedding use bge-m3              # or: ollama:nomic-embed-text (loca
 | `rms-memory projects remove <key>` | Removes an erroneous project registration while preserving its vault files. |
 | `rms-memory projects attach-obsidian <PATH> [--key KEY]` | Registers an existing Obsidian vault in place, read-only: indexed and searchable, never modified. The read-only flag is kept in `~/.rms-memory` (`registry.toml` and `read-only-vaults`); if that directory is deleted or recreated, attach the vault again. |
 | `rms-memory embedding list\|use <id>\|eval` | Lists the bundled embedding models, switches the model (`ollama:<model>` for a local Ollama), or scores retrieval quality (hit@1, hit@k, MRR) on the project's vault, for embeddings alone and hybrid search. Restart MCP servers after `use`; the next sync builds the model's index. |
-| `rms-memory dialogs init\|mode\|collect\|index\|search\|session\|status\|read\|restore\|verify` | Optional local archive of your AI-assistant dialogs (Claude Code, Codex, Antigravity, OpenCode, Cursor, Zed, DeepSeek Harness), read from the files those tools already keep on disk; nothing is intercepted and nothing is sent anywhere. `init --encrypt` encrypts every file with [age](https://age-encryption.org) (passphrase only needed to read). Modes: `off`, `collect`, `collect-and-serve`. `collect --index` also builds a full-text index of user and assistant turns (encrypted when the archive is); `search` and `session` read it. Sessions idle for 30 days are removed from the archive monthly (`dialogs retention`, `dialogs cleanup`). See `docs/dialogs.md`. |
+| `rms-memory dialogs init\|mode\|collect\|index\|search\|session\|status\|retention\|cleanup\|read\|restore\|verify` | Optional local archive of your AI-assistant dialogs (Claude Code, Codex, Antigravity, OpenCode, Cursor, Zed, DeepSeek Harness), read from the files those tools already keep on disk; nothing is intercepted and nothing is sent anywhere. `init --encrypt` encrypts every file with [age](https://age-encryption.org) (passphrase only needed to read). Modes: `off`, `collect`, `collect-and-serve`. `collect --index` also builds a full-text index of user and assistant turns (encrypted when the archive is); `search` and `session` read it. By default, sessions idle for 30 days are removed from the archive and its index monthly (`dialogs retention --days N` or `--off`; `dialogs cleanup` previews, `--apply` removes). See `docs/dialogs.md`. |
 | `rms-memory hook --event <e>` | Editor-agnostic continuity hook (`session_start`, `pre_compact`, `session_stop`); JSON on stdout. `--project <key>` or unique cwd resolution (fail-closed); `--apply` creates/updates or closes a checkpoint. |
 | **All commands** | Accept `--scope <id>` to target arbitrary isolated vaults (threads, leads, etc.). |
 
@@ -413,12 +417,12 @@ Tool descriptions are written to be **action-oriented**, so agents use the vault
 <tr>
 <td><code>rms-memory_rms_read</code></td>
 <td>Reads a document found via <code>rms_search</code>: the whole note by default, or just an <code>outline</code>, one <code>heading</code>, a character window (<code>max_chars</code>/<code>offset</code>), or a short "unchanged" stub when <code>if_hash</code> still matches. Returns a <code>content_hash</code>.</td>
-<td><code>{ path, project?, outline?, heading?, max_chars?, offset?, if_hash? }</code></td>
+<td><code>{ path, id?, project?, outline?, heading?, max_chars?, offset?, if_hash? }</code></td>
 </tr>
 <tr>
 <td><code>rms-memory_rms_write</code></td>
 <td>Persists new decisions, constraints, or rules. Agents are prompted to call this <em>proactively</em> after solving a tricky bug or learning a preference. Auto-injects audit metadata. Optional soft supersede of a prior note. Optional <code>dry_run</code> previews create/update/noop without disk or index side effects. Content or <code>source</code> containing a known token format or private key is refused (kind + line, never the value).</td>
-<td><code>{ path, project?, content, mode: replace|append|create, confidence, source, status?, supersedes?, dry_run? }</code></td>
+<td><code>{ path, project?, content, mode: replace|append|create, confidence?, source?, status?, supersedes?, pinned?, id?, dry_run? }</code></td>
 </tr>
 <tr>
 <td><code>rms-memory_rms_file_history</code></td>
@@ -466,6 +470,11 @@ Tool descriptions are written to be **action-oriented**, so agents use the vault
 <td><code>{ name, project?, goal?, pending?, links?, summary?, status? }</code></td>
 </tr>
 <tr>
+<td><code>rms-memory_rms_dialogs_search</code> / <code>rms_dialogs_read</code></td>
+<td>Full-text search over the archived AI-assistant dialogs and paged reading of one of them. Listed <em>only</em> in <code>collect-and-serve</code> mode; an encrypted archive also needs <code>RMS_DIALOGS_PASSPHRASE</code> in the server environment. See <a href="docs/dialogs.md">docs/dialogs.md</a>.</td>
+<td><code>{ query, tool?, project?, limit? }</code> / <code>{ path, offset?, limit? }</code></td>
+</tr>
+<tr>
 <td><code>rms-memory_rms_system_instructions</code></td>
 <td>Returns the canonical memory-usage protocol (search-first, persist, continuity) so agents can self-bootstrap without injected rule files.</td>
 <td><code>{ project? }</code></td>
@@ -473,7 +482,7 @@ Tool descriptions are written to be **action-oriented**, so agents use the vault
 <tr>
 <td><code>rms-memory_rms_wiki_pack</code></td>
 <td>Builds a deterministic Wiki context pack from vault/code sources (manifest-driven). Writes under <code>wiki/.generation/</code>; does not call cloud LLMs.</td>
-<td><code>{ project?, manifest? }</code></td>
+<td><code>{ project?, manifest?, refresh_code? }</code></td>
 </tr>
 <tr>
 <td><code>rms-memory_rms_prune</code></td>
@@ -517,7 +526,7 @@ the repository source path is explicitly excluded from deletion.
 <details>
 <summary><b>Cargo workspace (v1.0.9+ / 1.1.1)</b></summary>
 
-Implementation lives in path-only crates under `crates/` (`rms-memory-core`, `rms-memory-index`, `rms-memory-vault`, `rms-memory-cli` for cycle-free `gc`/`prune`). The published product remains the root umbrella `rms-memory-mcp` (binary + MCP server + tools + rules injector + `serve`), which re-exports every former `rms_memory_mcp::<module>` path so the companion GUI keeps stable imports. Heavy deps (`lancedb`, `ort`, `fastembed`, tree-sitter) concentrate in `rms-memory-index`. Details: [docs/crate-split.md](./docs/crate-split.md).
+Implementation lives in path-only crates under `crates/` (`rms-memory-core`, `rms-memory-index`, `rms-memory-vault`, `rms-memory-cli` for cycle-free `gc`/`prune`, `rms-memory-dialogs` for the dialogs archive). The published product remains the root umbrella `rms-memory-mcp` (binary + MCP server + tools + rules injector + `serve`), which re-exports every former `rms_memory_mcp::<module>` path so the companion GUI keeps stable imports. Heavy deps (`lancedb`, `ort`, `fastembed`, tree-sitter) concentrate in `rms-memory-index`. Details: [docs/crate-split.md](./docs/crate-split.md).
 </details>
 
 <details>
@@ -550,7 +559,7 @@ Embedded LanceDB (`~/.rms-memory/dbs/`) combines vector similarity with full-tex
 <details>
 <summary><b>Separate Markdown and Code Corpora</b></summary>
 
-Human-authored Markdown and derived Rust code live in separate tables. Code chunks carry stable symbol identities, line ranges, and preambles; unchanged chunks reuse their vectors. `corpus=all` fuses independently ranked result sets with Reciprocal Rank Fusion, avoiding any assumption that distances from the two corpora are comparable.
+Human-authored Markdown and derived source code live in separate tables. Code chunks carry stable symbol identities, line ranges, and preambles; unchanged chunks reuse their vectors. `corpus=all` fuses independently ranked result sets with Reciprocal Rank Fusion, avoiding any assumption that distances from the two corpora are comparable.
 </details>
 
 <details>
@@ -580,26 +589,25 @@ Graph nodes and edges are deliberately independent of retrieval chunk boundaries
 10. `llms.txt` export for flat, decoupled LLM ingestion
 </details>
 
-<details>
-<summary><b>Validated v1.0.5 Multi-IDE Behavior</b></summary>
-
-Live MCP requests have been verified for `rms_search(corpus=vault|code|all)` and `rms_code_search`. On this repository, `reindex --code` indexed 43 Rust files into 298 semantic items and 438 segments with all vectors reused on an unchanged run. An isolated five-server watcher run coalesced rapid saves into one shared completion-marker update; a later real-project stress gate completed concurrent GeoMail, License Server, RMS Monitoring, and GeoTax Site indexing, then seven MCP servers (after four IDE restarts) stayed at 0.0% CPU with no background reindex.
-</details>
-
 ## 🧩 Supported IDEs
 
-| IDE | Auto-Install | Rules Injection |
-|---|:---:|:---:|
+| Client | Auto-Install | Injected rules file |
+|---|:---:|---|
+| Claude Code | ✅ (via `claude mcp add`) | `CLAUDE.md` |
+| Claude Desktop | ✅ | — |
 | Cursor | ✅ | `.cursorrules` |
 | Zed | ✅ | `.zed/assistant.md` |
-| Claude Code | ✅ | `.claude/CLAUDE.md` |
-| OpenCode | ✅ | — |
-| Codex | ✅ | — |
-| VS Code | ✅ | — |
-| Antigravity | ✅ | — |
-| DeepSeek Harness | ✅ | project `AGENTS.md` |
+| Codex / ChatGPT | ✅ | `AGENTS.md` |
+| Gemini CLI, Antigravity | ✅ | `GEMINI.md`, `AGENTS.md` |
+| Cline, Roo Code (VS Code extensions) | ✅ | — |
+| Windsurf | ✅ | — |
+| OpenCode | ✅ | `AGENTS.md` |
+| Qwen, ZCode, Nova | ✅ | — |
+| DeepSeek Harness | ✅ | `AGENTS.md` |
 
-**Claude Code.** Auto-install requires its `claude` CLI; the installer registers a user-scoped MCP server through Claude Code itself, not through Claude Desktop's config. If `claude` is not on `PATH` or in its standard local install directory, make it available first and rerun `rms-memory install`.
+`rms-memory init` also maintains `AGENT.md` and `.github/copilot-instructions.md`.
+
+**Claude Code.** Auto-install requires its `claude` CLI; the installer registers a user-scoped MCP server through Claude Code itself, not through Claude Desktop's config. If `claude` is not on `PATH` or in a usual install directory (`~/.local/bin`, `~/.claude/local`, `~/.npm-global/bin`, `/opt/homebrew/bin`, `/usr/local/bin`), make it available first and rerun `rms-memory install`.
 
 **DeepSeek Harness.** `rms-memory install` registers the server in its desktop profile (`~/.dsh/profiles/desktop/cordis.patch.yml`, the `@deepseek-ai/dsh-mcp-client` entry) and `rms-memory uninstall` removes it again; restart the app and the tools appear as `mcp__rms-memory__*`. The agent's `bash` tool runs in a `workspace-write` sandbox where `~/.rms-memory` is not writable, so the agent has to write memory through the RMS Memory tools (`rms_write`, ...) and never by calling the `rms-memory` CLI from a shell. The injected `AGENTS.md` rules say exactly that. `rms-memory dialogs` can also archive and search its sessions (`~/.dsh/sessions`).
 
