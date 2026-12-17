@@ -256,7 +256,7 @@ The fastest way to get every IDE on your machine connected:
 rms-memory install
 ```
 
-This scans `~/.config/` and `~/Library/Application Support/` and hooks `rms-memory` directly into **Cursor**, **Zed**, **Claude Code**, **OpenCode**, **DeepSeek Harness**, and others — no manual JSON editing.
+This scans installed clients and hooks `rms-memory` directly into **Cursor**, **Zed**, **Claude Code**, **OpenCode**, **DeepSeek Harness**, and others — no manual JSON editing. Claude Code is configured separately from Claude Desktop: when its `claude` CLI is available, the installer runs `claude mcp add --scope user rms-memory -- <path-to-rms-memory> serve`, so the server is available in every Claude Code project. Check it with `claude mcp get rms-memory` (or `/mcp` in Claude Code). Re-running the installer leaves an unchanged entry alone; it will not overwrite a different user-scoped server with the same name.
 
 ### Generated Wiki namespace
 
@@ -598,6 +598,8 @@ Live MCP requests have been verified for `rms_search(corpus=vault|code|all)` and
 | VS Code | ✅ | — |
 | Antigravity | ✅ | — |
 | DeepSeek Harness | ✅ | project `AGENTS.md` |
+
+**Claude Code.** Auto-install requires its `claude` CLI; the installer registers a user-scoped MCP server through Claude Code itself, not through Claude Desktop's config. If `claude` is not on `PATH` or in its standard local install directory, make it available first and rerun `rms-memory install`.
 
 **DeepSeek Harness.** `rms-memory install` registers the server in its desktop profile (`~/.dsh/profiles/desktop/cordis.patch.yml`, the `@deepseek-ai/dsh-mcp-client` entry) and `rms-memory uninstall` removes it again; restart the app and the tools appear as `mcp__rms-memory__*`. The agent's `bash` tool runs in a `workspace-write` sandbox where `~/.rms-memory` is not writable, so the agent has to write memory through the RMS Memory tools (`rms_write`, ...) and never by calling the `rms-memory` CLI from a shell. The injected `AGENTS.md` rules say exactly that. `rms-memory dialogs` can also archive and search its sessions (`~/.dsh/sessions`).
 
