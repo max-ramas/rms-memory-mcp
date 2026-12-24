@@ -233,7 +233,7 @@ The companion **RMS Memory GUI** is a paid, optional Tauri desktop control plane
 a visual Markdown/graph editor, per-project and Vault-wide Git/GitHub sync, a
 Doctor dashboard with one-click repair, an AI-assisted organizer and Wiki
 generator (bring your own key, proposal-only), sandboxed multi-agent hand-off
-on macOS (Agents, since 1.7.0), and cross-tool spend tracking.
+on macOS and Linux (Agents, since 1.7.0; Linux since 1.7.1), and cross-tool spend tracking.
 The MCP server remains fully standalone: it does not require the GUI, an AI provider,
 or a GUI license to index, search, sync or serve MCP clients.
 
