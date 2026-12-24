@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-25
+
+### Added
+- **RMS Memory GUI 1.7.1 — Agents on Linux (preliminary).** Each worker is sandboxed with `bubblewrap` and has its own network through `pasta`; install the `bubblewrap` (0.8 or newer) and `passt` packages. Tested with stand-in CLIs only, not yet with real vendor sign-ins; Antigravity may not work. Ubuntu 24.04 needs unprivileged user namespaces to be allowed.
+
+### Fixed
+- **GUI:** each agent CLI is looked for in its usual install places (official installer, Homebrew, the vendor's app). `AGENT_HUB_<NAME>` points at any other place.
+- **GUI:** the Agent and Model lists use the app's standard drop-down style.
+
+### Changed
+- **GUI:** model lists come from the CLIs themselves (Codex, Grok, Antigravity; refreshed daily). Claude defaults to `claude-sonnet-5-6` and also offers `sonnet`, `opus` and `haiku`.
+
+The MCP server itself is unchanged; the version keeps both on the same number.
+
 ## [1.7.0] - 2026-12-24
 
 ### Added

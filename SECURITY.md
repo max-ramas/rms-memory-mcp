@@ -4,8 +4,8 @@
 
 | Component | Version | Supported |
 |-----------|---------|-----------|
-| `rms-memory` CLI / MCP (`rms-memory-mcp`) | **1.7.0** (2026-12-24) | Yes |
-| RMS Memory GUI (`rms-memory-gui`) | **1.7.0** (2026-12-24) | Yes |
+| `rms-memory` CLI / MCP (`rms-memory-mcp`) | **1.7.1** (2026-12-25) | Yes |
+| RMS Memory GUI (`rms-memory-gui`) | **1.7.1** (2026-12-25) | Yes |
 
 Older pre-1.0 builds are unsupported.
 
