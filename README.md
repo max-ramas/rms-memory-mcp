@@ -58,7 +58,7 @@ You're developing a single project but switching between different agents — Cu
 
 ### 🖥️ Prefer a GUI over raw Markdown?
 
-**[RMS Memory GUI](./GUI-README.md)** turns your vault into a visual workspace — full graph editor, per-project Git & GitHub sync, one-click Doctor repair, and an AI-assisted Wiki generator (bring your own key). One-time desktop app, works on top of everything below. The MCP server stays 100% free and standalone either way.
+**[RMS Memory GUI](./GUI-README.md)** turns your vault into a visual workspace — full graph editor, per-project Git & GitHub sync, one-click Doctor repair, an AI-assisted Wiki generator (bring your own key), and on macOS **Agents**: your AI agent hands work to other AI agents on your Mac, each sandboxed in one project folder. One-time desktop app, works on top of everything below. The MCP server stays 100% free and standalone either way.
 
 ## ✨ Key Features
 
@@ -96,7 +96,7 @@ You're developing a single project but switching between different agents — Cu
 | 🔒 **Security Hardened** | Panic-free database layer, symlink traversal blocked, JSON-RPC error responses, request size limits. See [SECURITY.md](./SECURITY.md) and [NOTICE](./NOTICE). |
 | 🧠 **Audit Metadata** | Every record auto-receives `last_modified_by`, `timestamp`, `confidence`, `source` — agents can filter by reliability. |
 | 🔀 **Multi-Scope** | `--scope` flag supports arbitrary identifiers beyond filesystem paths (thread IDs, lead IDs, etc.). |
-| 🖥️ **Optional Companion GUI** | Paid Tauri desktop app: visual Markdown/graph editor, Git & Vault sync, Doctor dashboard, AI-assisted organizer/Wiki (BYOK), and cross-tool spend tracking — layered on top of the same vault, never required. See [GUI-README.md](./GUI-README.md). Install and open it from the terminal with `rms-memory gui`. |
+| 🖥️ **Optional Companion GUI** | Paid Tauri desktop app: visual Markdown/graph editor, Git & Vault sync, Doctor dashboard, AI-assisted organizer/Wiki (BYOK), sandboxed multi-agent hand-off on macOS (1.7), and cross-tool spend tracking — layered on top of the same vault, never required. See [GUI-README.md](./GUI-README.md). Install and open it from the terminal with `rms-memory gui`. |
 
 ## 📊 Benchmarks and field notes
 
@@ -232,7 +232,8 @@ cargo install rms-memory-mcp
 The companion **RMS Memory GUI** is a paid, optional Tauri desktop control plane:
 a visual Markdown/graph editor, per-project and Vault-wide Git/GitHub sync, a
 Doctor dashboard with one-click repair, an AI-assisted organizer and Wiki
-generator (bring your own key, proposal-only), and cross-tool spend tracking.
+generator (bring your own key, proposal-only), sandboxed multi-agent hand-off
+on macOS (Agents, since 1.7.0), and cross-tool spend tracking.
 The MCP server remains fully standalone: it does not require the GUI, an AI provider,
 or a GUI license to index, search, sync or serve MCP clients.
 

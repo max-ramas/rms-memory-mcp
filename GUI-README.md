@@ -38,11 +38,12 @@ the same vaults and projects served by MCP.
 | Dialogs archive | Monthly cleanup on/off, retention period, clean now after a preview (MCP 1.6.0+) |
 | Doctor & Setup | Init, MCP client installation, indexing, sync, GC, doctor and Wiki generation from one screen; Settings choose the embedding model (bundled or local Ollama) and the code languages |
 | AI & Wiki (optional) | Bring-your-own-key organizer across 12 providers; proposal-only workflow — every change is reviewed with sources and a before/after diff before it touches the vault |
+| Agents (macOS, 1.7.0+) | RMS Agent Hub: your main AI app hands tasks to Claude, Codex, Grok, Antigravity or DeepSeek Harness installed and signed in on the same Mac. Each worker is sandboxed inside one project folder under `~/dev`, cannot read `.env` or key files, and cannot start further agents. Available as a page in the app and as an MCP server; needs an active trial or licence. Use it only on projects you trust: a worker has internet access and its own provider sign-in |
 | Spend | Local token/cost ledger across your AI coding tools. Full Spend Settings live in the separate `rms-spend` app |
 | About / license | Pro vs trial panel; optional in-app **Install** when signed `latest.json` is on the matching MCP release |
 | Other | Backup history with restore, `llms.txt`/Graphviz export, live log viewer, Appearance status-bar toggle, light/dark themes, 7 UI languages |
 
-AI and Vault GitHub sync are the only features gated behind
+AI, Vault GitHub sync and Agents are the features gated behind
 the GUI's own license after the trial period — everything above still starts
 from the same Markdown vault and index the MCP server produces, so nothing in
 this table implies a change to the MCP server itself.
