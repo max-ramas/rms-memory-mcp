@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-24
+
+### Added
+- **RMS Memory GUI 1.7.0 — Agents (RMS Agent Hub), macOS.** Your AI agent can hand work to Claude, Codex, Grok, Antigravity and DeepSeek Harness on the same Mac, using the subscriptions you already have; each worker is sandboxed inside one project folder. Part of the paid GUI (trial or licence). The MCP server itself is unchanged and stays free and standalone.
+
+### Docs
+- README and GUI-README describe Agents; the version keeps the MCP server and the GUI on the same number.
+
 ## [1.6.1] - 2026-12-17
 
 ### Fixed
